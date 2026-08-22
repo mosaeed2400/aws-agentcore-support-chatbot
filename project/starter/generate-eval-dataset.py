@@ -16,6 +16,7 @@ Evaluations expects:
 import argparse
 import json
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict
@@ -105,6 +106,9 @@ def main():
                    help="Where to write the eval dataset JSONL.")
     p.add_argument("--region", default=None,
                    help="AWS region (default: from config file, else us-east-1).")
+    p.add_argument("--delay-seconds", type=float, default=5.0,
+                   help="Delay between harness invokes, to avoid backend "
+                        "session/response bleed between back-to-back calls.")
     args = p.parse_args()
 
     # ARNs come from agentcore_config.json unless overridden on the CLI.
@@ -171,9 +175,14 @@ def main():
 
             print(f"{test_id}: wrote eval line", file=sys.stderr)
 
+            # Space out calls to avoid backend bleed between rapid
+            # back-to-back invokes against the same harness.
+            time.sleep(args.delay_seconds)
+
     print(f"\nWrote {len(tests)} JSONL lines to {out_path} "
           f"({n_ok} harness calls succeeded).", file=sys.stderr)
 
 
 if __name__ == "__main__":
     main()
+    

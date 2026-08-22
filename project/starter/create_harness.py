@@ -18,6 +18,18 @@ Note on the model: this course pins `us.amazon.nova-pro-v1:0` explicitly.
 Do not rely on the harness default model — it requires an AWS Marketplace
 subscription that lab accounts cannot complete. For reliable Nova tool
 calling we also use greedy decoding (temperature 0, topK 1).
+
+Note on memory: the AgentCore managed harness has built-in cross-session
+memory ENABLED BY DEFAULT. Its long-term memory strategy performs semantic
+retrieval across all past sessions on this harness and injects "relevant"
+fragments into new conversations before the model reasons — even though
+each test/chat here uses a brand-new runtimeSessionId. That is incompatible
+with this project's requirement that "each test case runs as a single turn
+in a fresh session... so tests cannot influence each other." We explicitly
+disable memory on this harness so every session is genuinely independent.
+Note that CreateHarness and UpdateHarness expect the memory union at
+different nesting depths (UpdateHarness wraps it in "optionalValue"),
+so we use two small helper functions below.
 """
 
 import argparse
@@ -44,6 +56,18 @@ def model_config(model_id):
             },
         }
     }
+
+
+# Explicitly disable AgentCore's built-in cross-session memory. Without
+# this, the harness silently retains and semantically retrieves content
+# from unrelated past sessions/runs, contaminating what should be
+# independent, fresh conversations.
+def memory_config_for_create():
+    return {"disabled": {}}
+
+
+def memory_config_for_update():
+    return {"optionalValue": {"disabled": {}}}
 
 
 def load_prompt(prompt_path, faq_path):
@@ -124,6 +148,7 @@ def main():
             harnessId=harness_id,
             executionRoleArn=config["harness_execution_role_arn"],
             model=model_config(args.model),
+            memory=memory_config_for_update(),
             systemPrompt=[{"text": prompt}],
         )
     else:
@@ -137,6 +162,7 @@ def main():
                     harnessName=args.name,
                     executionRoleArn=config["harness_execution_role_arn"],
                     model=model_config(args.model),
+                    memory=memory_config_for_create(),
                     systemPrompt=[{"text": prompt}],
                 )
                 break
@@ -166,3 +192,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
